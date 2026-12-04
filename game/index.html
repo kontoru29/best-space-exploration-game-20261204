@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voidrunner: Deep Survey — a space exploration game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: #05070f;
+    color: #e8eef8;
+    font-family: ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+    overflow: hidden;
+  }
+  #app { display: flex; flex-direction: column; height: 100vh; }
+
+  /* ---- top instrument bar ---- */
+  #hud {
+    display: flex; align-items: center; gap: 26px;
+    height: 56px; padding: 0 18px;
+    background: linear-gradient(180deg, #10182e, #0a0f22);
+    border-bottom: 1px solid #24304f;
+    flex: 0 0 auto;
+  }
+  #hud .brand { font-size: 15px; font-weight: 700; letter-spacing: 2px; color: #7fe7ff; white-space: nowrap; }
+  #hud .brand small { display: block; font-size: 9px; letter-spacing: 3px; color: #8fa3c8; font-weight: 400; }
+  .meter { display: flex; align-items: center; gap: 8px; }
+  .meter label { font-size: 10px; letter-spacing: 2px; color: #8fa3c8; }
+  .meter .bar {
+    width: 150px; height: 12px; border: 1px solid #3a4a6e; border-radius: 6px;
+    background: #0a0f22; overflow: hidden;
+  }
+  .meter .bar span { display: block; height: 100%; background: linear-gradient(90deg, #2fae6e, #7fe7a0); transition: width 0.2s; }
+  .meter .bar span.low { background: linear-gradient(90deg, #d84a3a, #ff8a70); }
+  .meter b { font-size: 13px; font-weight: 600; min-width: 58px; }
+  .stat { font-size: 13px; }
+  .stat label { font-size: 10px; letter-spacing: 2px; color: #8fa3c8; display: block; }
+  .stat b { font-size: 16px; font-weight: 600; }
+  .stat b.low { color: #ff8a70; }
+  #state-text { color: #ffd27f; font-size: 12px; letter-spacing: 2px; margin-left: auto; }
+
+  /* ---- stage: map on the left, instruments on the right ---- */
+  #stage { display: flex; flex: 1 1 auto; min-height: 0; position: relative; }
+  #game { flex: 1 1 auto; min-width: 0; display: block; cursor: crosshair; background: #05070f; }
+  #side {
+    flex: 0 0 320px; display: flex; flex-direction: column; gap: 12px;
+    padding: 14px; background: #0a0f22; border-left: 1px solid #24304f; overflow-y: auto;
+  }
+  .panel { border: 1px solid #24304f; border-radius: 8px; background: #0d1428; padding: 12px; }
+  .panel h2 { font-size: 11px; letter-spacing: 2px; color: #7fe7ff; margin-bottom: 10px; font-weight: 600; }
+  #log-list { list-style: none; }
+  #log-list li {
+    font-size: 12px; line-height: 1.5; color: #d5deef;
+    padding: 7px 0; border-bottom: 1px solid #1a2440;
+  }
+  #log-list li:last-child { border-bottom: 0; }
+  #log-list .log-stamp { color: #ffd27f; margin-right: 7px; font-size: 11px; }
+  #log-list .log-empty { color: #8fa3c8; font-style: italic; }
+  #planet-card.hidden { display: none; }
+  #planet-name { font-size: 16px; font-weight: 700; letter-spacing: 1px; color: #fff; }
+  #planet-kind { font-size: 11px; color: #8fa3c8; margin: 3px 0 8px; }
+  #planet-find { font-size: 12px; line-height: 1.5; color: #c8f0d8; }
+  #planet-cost { font-size: 11px; color: #8fa3c8; margin-top: 6px; }
+  #scan-button {
+    margin-top: 10px; width: 100%; padding: 9px; cursor: pointer;
+    background: #123a4d; color: #7fe7ff; border: 1px solid #2f7f9e; border-radius: 6px;
+    font: 700 12px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 2px;
+  }
+  #scan-button:hover:not(:disabled) { background: #1a4a60; }
+  #scan-button:disabled { opacity: 0.45; cursor: default; }
+  .help { font-size: 11px; line-height: 1.8; color: #8fa3c8; }
+  .help b { color: #d5deef; }
+  #restart-button {
+    padding: 8px; cursor: pointer; background: transparent; color: #8fa3c8;
+    border: 1px solid #3a4a6e; border-radius: 6px;
+    font: 600 11px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 2px;
+  }
+  #restart-button:hover { color: #e8eef8; border-color: #7fe7ff; }
+
+  /* ---- discovery banner ---- */
+  #banner {
+    position: absolute; left: 50%; top: 74px; transform: translateX(-50%);
+    min-width: 420px; max-width: 640px; text-align: center;
+    padding: 12px 22px; border-radius: 8px; z-index: 5;
+    background: rgba(10, 20, 40, 0.92); border: 1px solid #2f7f9e;
+    box-shadow: 0 6px 30px rgba(0, 0, 0, 0.6);
+  }
+  #banner.hidden { display: none; }
+  #banner-title { font-size: 15px; font-weight: 700; letter-spacing: 3px; color: #7fe7ff; }
+  #banner-detail { font-size: 12px; color: #d5deef; margin-top: 4px; }
+  #banner.good { border-color: #2fae6e; }
+  #banner.good #banner-title { color: #7fe7a0; }
+  #banner.rare { border-color: #b06ae8; box-shadow: 0 0 34px rgba(176, 106, 232, 0.45); }
+  #banner.rare #banner-title { color: #d8a8ff; }
+  #banner.warn { border-color: #d8a03a; }
+  #banner.warn #banner-title { color: #ffd27f; }
+  #banner.bad { border-color: #d84a3a; }
+  #banner.bad #banner-title { color: #ff8a70; }
+
+  /* ---- title and end overlays ---- */
+  .overlay {
+    position: absolute; inset: 0; z-index: 10;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(4, 6, 14, 0.72);
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    width: 560px; max-width: 92vw; text-align: center;
+    background: rgba(10, 16, 34, 0.96); border: 1px solid #2f4a7e; border-radius: 12px;
+    padding: 34px 36px; box-shadow: 0 12px 50px rgba(0, 0, 0, 0.7);
+  }
+  .card h1 { font-size: 34px; letter-spacing: 6px; color: #7fe7ff; }
+  .card h1 span { color: #ffd27f; }
+  .card .tagline { font-size: 12px; letter-spacing: 3px; color: #8fa3c8; margin: 8px 0 18px; }
+  .card p { font-size: 13px; line-height: 1.8; color: #d5deef; }
+  .card p b { color: #ffd27f; }
+  .card .controls { margin: 18px 0; font-size: 12px; line-height: 2; color: #8fa3c8; }
+  .card .controls b { color: #e8eef8; }
+  .big-button {
+    margin-top: 6px; padding: 12px 34px; cursor: pointer;
+    background: #123a4d; color: #7fe7ff; border: 1px solid #2f7f9e; border-radius: 8px;
+    font: 700 14px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 3px;
+  }
+  .big-button:hover { background: #1a4a60; }
+  #end-title { font-size: 30px; letter-spacing: 4px; }
+  #end-title.end-good { color: #7fe7a0; }
+  #end-title.end-bad { color: #ff8a70; }
+  #end-detail { margin: 14px 0; }
+  #end-stats { font-size: 12px; letter-spacing: 1px; color: #ffd27f; margin-bottom: 18px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="hud">
+    <div class="brand">VOIDRUNNER<small>DEEP SURVEY</small></div>
+    <div class="meter">
+      <label>FUEL</label>
+      <div class="bar"><span id="fuel-fill" style="width: 100%"></span></div>
+      <b id="fuel-text">100 / 100</b>
+    </div>
+    <div class="stat"><label>TIME LEFT</label><b id="time-text">05:00</b></div>
+    <div class="stat"><label>SURVEY DATA</label><b id="data-text">0 / 60</b></div>
+    <div class="stat"><label>CREDITS</label><b id="credits-text">0 cr</b></div>
+    <div id="state-text">STANDBY</div>
+  </header>
+
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <aside id="side">
+      <div class="panel" id="planet-card">
+        <h2>PLOTTED WORLD</h2>
+        <div id="planet-name">—</div>
+        <div id="planet-kind">—</div>
+        <div id="planet-find">—</div>
+        <div id="planet-cost">—</div>
+        <button id="scan-button" type="button">SCAN [E]</button>
+      </div>
+      <div class="panel">
+        <h2>DISCOVERY LOG</h2>
+        <ul id="log-list"></ul>
+      </div>
+      <div class="panel">
+        <h2>FLIGHT MANUAL</h2>
+        <div class="help">
+          <b>Click a world</b> — plot a course, autopilot flies it<br>
+          <b>W / ↑</b> thrust &nbsp; <b>A D / ← →</b> turn &nbsp; <b>S / ↓</b> brake<br>
+          <b>E</b> scan a world in range &nbsp; <b>R</b> restart survey<br>
+          Fly home to the Hearth Star to refuel.<br>
+          Bank <b>60 data</b> before the window closes.
+        </div>
+      </div>
+      <button id="restart-button" type="button">RESTART SURVEY [R]</button>
+    </aside>
+
+    <div id="banner" class="banner hidden">
+      <div id="banner-title"></div>
+      <div id="banner-detail"></div>
+    </div>
+
+    <div id="title-screen" class="overlay">
+      <div class="card">
+        <h1>VOIDRUNNER<br><span>DEEP SURVEY</span></h1>
+        <div class="tagline">A SURVEY SHIP · FOURTEEN WORLDS · ONE TANK OF FUEL</div>
+        <p>You are the pilot of the survey ship <b>SS Kestrel</b>, charting the Hearth
+        sector for the Cartographers' Guild. Every world you scan banks survey
+        data — and the further a world sits from the Hearth Star, the rarer its
+        finds. Bank <b>60 data</b> before the survey window closes, mind your
+        fuel, and fly home to refuel when the tank runs low.</p>
+        <div class="controls">
+          <b>Click a world</b> to plot a course &nbsp;·&nbsp; <b>W A S D</b> to fly by hand<br>
+          <b>E</b> scan &nbsp;·&nbsp; <b>R</b> restart &nbsp;·&nbsp; mouse + keyboard
+        </div>
+        <button id="title-begin" class="big-button" type="button">BEGIN SURVEY</button>
+      </div>
+    </div>
+
+    <div id="end-screen" class="overlay hidden">
+      <div class="card">
+        <h1 id="end-title">SURVEY COMPLETE</h1>
+        <p id="end-detail"></p>
+        <div id="end-stats"></div>
+        <button id="end-restart" class="big-button" type="button">FLY AGAIN</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
