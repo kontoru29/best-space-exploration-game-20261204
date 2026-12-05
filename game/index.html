@@ -69,7 +69,7 @@
   }
   #scan-button:hover:not(:disabled) { background: #1a4a60; }
   #scan-button:disabled { opacity: 0.45; cursor: default; }
-  .help { font-size: 11px; line-height: 1.8; color: #8fa3c8; }
+  .help { font-size: 11px; line-height: 1.8; color: #8fa3c8; overflow-wrap: break-word; }
   .help b { color: #d5deef; }
   #restart-button {
     padding: 8px; cursor: pointer; background: transparent; color: #8fa3c8;
@@ -163,11 +163,13 @@
       <div class="panel">
         <h2>FLIGHT MANUAL</h2>
         <div class="help">
-          <b>Click a world</b> — plot a course, autopilot flies it<br>
-          <b>W / ↑</b> thrust &nbsp; <b>A D / ← →</b> turn &nbsp; <b>S / ↓</b> brake<br>
-          <b>E</b> scan a world in range &nbsp; <b>R</b> restart survey<br>
-          Fly home to the Hearth Star to refuel.<br>
-          Bank <b>60 data</b> before the window closes.
+          <b>Click a world</b> to plot a course<br>
+          <b>W</b> thrust · <b>A D</b> turn · <b>S</b> brake<br>
+          <b>E</b> scan a world in range<br>
+          Scan the station: fuel cache +25 fuel.<br>
+          <b>R</b> restart the survey<br>
+          Fly home to refuel at the star.<br>
+          Bank <b>60 data</b> before time ends.
         </div>
       </div>
       <button id="restart-button" type="button">RESTART SURVEY [R]</button>
