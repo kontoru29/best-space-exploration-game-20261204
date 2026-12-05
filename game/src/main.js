@@ -11,7 +11,6 @@ import { Hud } from './ui.js';
 import { primeAudio } from './audio.js';
 
 const canvas = document.getElementById('game');
-const stage = document.getElementById('stage');
 const game = new VoidrunnerGame();
 const renderer = new Renderer(canvas);
 
@@ -37,7 +36,10 @@ const hud = new Hud(
 const keys = new Set();
 
 function resize() {
-  const rect = stage.getBoundingClientRect();
+  // Size the canvas from its own box, not the stage: the stage is wider
+  // than the canvas (the side panel takes 320px), and sizing from the
+  // stage would squash every planet sideways.
+  const rect = canvas.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   renderer.resize(rect.width, rect.height, dpr);
 }

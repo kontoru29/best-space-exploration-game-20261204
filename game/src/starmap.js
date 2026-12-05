@@ -143,7 +143,18 @@ export function buildStarMap(seed) {
       .filter((p) => p.kind !== 'station')
       .reduce((a, b) => (distanceToHome(a) > distanceToHome(b) ? a : b));
     farthest.kind = 'anomaly';
-    farthest.find = rng.pick(FINDS.rare);
+    // Deal the find from the shuffled rare deck, so no two worlds ever
+    // report the same rare find. The deck keeps dealing in order, so the
+    // guaranteed anomaly never repeats a rare find already dealt out.
+    // Deal until the card is one no other world holds: the deck cycles
+    // after three cards, so a plain extra deal could repeat a card
+    // already out, as it did on one swept seed before this guard.
+    let dealt = nextFind('rare');
+    for (let guard = 0; guard < FINDS.rare.length; guard++) {
+      if (!planets.some((p) => p !== farthest && p.find === dealt)) break;
+      dealt = nextFind('rare');
+    }
+    farthest.find = dealt;
   }
 
   return { seed, home: HOME, planets };

@@ -116,11 +116,21 @@ export class VoidrunnerGame {
     this.data += find.data;
     this.credits += find.credits;
     this.addLog(`Scanned ${planet.name}: ${find.name} (+${find.data} data, +${find.credits} cr)`);
+    // The derelict station hides a fuel cache: scanning it salvages 25
+    // fuel into the tank, capped at 100, and says so in the log and banner.
+    let salvage = 0;
+    if (planet.kind === 'station') {
+      const before = this.ship.fuel;
+      this.ship.fuel = Math.min(100, this.ship.fuel + 25);
+      salvage = Math.round(this.ship.fuel - before);
+      this.addLog(`Salvaged fuel cache at ${planet.name}: +${salvage} fuel.`);
+    }
+    const detail = `${planet.name} — ${find.name} · +${find.data} data${salvage ? ` · fuel cache +${salvage} fuel` : ''}`;
     if (planet.rarity === 'rare') {
-      this.showBanner('RARE DISCOVERY', `${planet.name} — ${find.name} · +${find.data} data`, 'rare');
+      this.showBanner('RARE DISCOVERY', detail, 'rare');
       rareSound();
     } else {
-      this.showBanner('SCAN COMPLETE', `${planet.name} — ${find.name} · +${find.data} data`, 'good');
+      this.showBanner('SCAN COMPLETE', detail, 'good');
       discoverySound();
     }
     if (this.data >= SURVEY.dataGoal) this.win();
@@ -218,6 +228,14 @@ export class VoidrunnerGame {
         stamp,
         text: `Scanned ${name}: ${planet.find.name} (+${planet.find.data} data, +${planet.find.credits} cr)`,
       });
+      // Scanning the station salvages its fuel cache too, exactly as a
+      // live scan does, so the log and the fuel gauge agree.
+      if (planet.kind === 'station') {
+        const before = this.ship.fuel;
+        this.ship.fuel = Math.min(100, this.ship.fuel + 25);
+        const gained = Math.round(this.ship.fuel - before);
+        this.log.unshift({ stamp, text: `Salvaged fuel cache at ${name}: +${gained} fuel.` });
+      }
     };
     const logCourse = (planet, stamp) => {
       const cost = routeFuelCost(this.ship.x, this.ship.y, planet.x, planet.y);
@@ -234,15 +252,19 @@ export class VoidrunnerGame {
     if (kind === 'map') {
       this.elapsed = 86;
       this.timeLeft = 214;
-      this.ship.fuel = 64;
+      // Fuel sits at 39 here: the Tessell salvage below adds 25, leaving
+      // 64 in the tank. The four scans bank 10 plus 18 plus 16 plus 15,
+      // 59 data, under the 60 goal, and 95 plus 190 plus 160 plus 150,
+      // 595 credits, all read from the map itself.
+      this.ship.fuel = 39;
       scanAsDone('Thale', 'T+00:21');
       scanAsDone('Mire', 'T+00:47');
       scanAsDone('Pell', 'T+01:05');
-      scanAsDone('Sable', 'T+01:19');
+      scanAsDone('Tessell', 'T+01:19');
       const umbra = byName('Umbra');
       this.selected = umbra;
       this.course = umbra;
-      parkShip(umbra.x - 260, umbra.y + 150);
+      parkShip(umbra.x - 117, umbra.y + 60);
       this.ship.vx = 130;
       this.ship.vy = -70;
       this.ship.angle = Math.atan2(-70, 130);
@@ -258,7 +280,10 @@ export class VoidrunnerGame {
       // Pell stays unscanned here: the scan is still running.
       const pell = byName('Pell');
       this.selected = pell;
-      parkShip(pell.x + pell.radius + 105, pell.y + 60);
+      // Parked close by Pell and a touch above it, so the scan ring, the
+      // rare worlds around it and the ship all read in one frame, with no
+      // label sitting under the banner.
+      parkShip(pell.x + 85, pell.y - 10);
       this.ship.vx = 0;
       this.ship.vy = 0;
       this.ship.angle = Math.atan2(pell.y - this.ship.y, pell.x - this.ship.x);
@@ -291,10 +316,14 @@ export class VoidrunnerGame {
       });
       const tessell = byName('Tessell');
       this.selected = tessell;
-      parkShip(rare.x + rare.radius + 120, rare.y - 40);
-      this.ship.vx = 40;
-      this.ship.vy = 20;
-      this.ship.angle = Math.atan2(20, 40);
+      // Parked high above the rare world, so Tessell, Thale, Nadir and
+      // Kestrel all read in one frame, Osra stays just out of frame below,
+      // and no label sits under the banner. The ship flies on toward Tessell.
+      parkShip(rare.x - 13, rare.y - 172);
+      const toTessell = Math.atan2(tessell.y - this.ship.y, tessell.x - this.ship.x);
+      this.ship.vx = Math.cos(toTessell) * 45;
+      this.ship.vy = Math.sin(toTessell) * 45;
+      this.ship.angle = toTessell;
       logCourse(tessell, 'T+02:48');
       this.showBanner('RARE DISCOVERY', `${rare.name} — Xenocrystal vein · +12 data`, 'rare');
       this.banner.until = Infinity;

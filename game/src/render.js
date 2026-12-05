@@ -8,7 +8,7 @@
 import { makeRng } from './rng.js';
 import { KINDS, WORLD, distanceToHome, routeFuelCost } from './starmap.js';
 
-const STAR_COUNT = 240;
+const STAR_COUNT = 420;
 
 export class Renderer {
   constructor(canvas) {
@@ -33,11 +33,11 @@ export class Renderer {
       });
     }
     const nebulaColors = ['88, 60, 160', '40, 90, 140', '160, 60, 90', '50, 110, 90'];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 11; i++) {
       this.nebulae.push({
         x: rng.range(100, WORLD.width - 100),
         y: rng.range(100, WORLD.height - 100),
-        r: rng.range(180, 380),
+        r: rng.range(180, 420),
         color: nebulaColors[i % nebulaColors.length],
       });
     }
@@ -59,10 +59,58 @@ export class Renderer {
     this.view.height = height;
   }
 
+  // Keep a centred label fully inside the view: shift its centre in from
+  // the edge when the planet sits near the frame border.
+  clampLabelX(text, cx) {
+    const half = this.ctx.measureText(text).width / 2;
+    return Math.max(half + 6, Math.min(this.view.width - half - 6, cx));
+  }
+
+  // The discovery banner floats over the top centre of the canvas while it
+  // shows. Measure its real rect so a label that would hide under it can
+  // stay off instead of reading as cut off.
+  measureBannerZone() {
+    const el = document.getElementById('banner');
+    if (!el || el.classList.contains('hidden')) return null;
+    const c = this.canvas.getBoundingClientRect();
+    const b = el.getBoundingClientRect();
+    return { x0: b.left - c.left, x1: b.right - c.left, y0: b.top - c.top, y1: b.bottom - c.top };
+  }
+
+  // True when a centred label would sit under the discovery banner.
+  // The whole span counts, not just the centre: a label that starts
+  // under the banner edge still reads as cut off.
+  labelUnderBanner(text, cx, y) {
+    const z = this.bannerZone;
+    if (!z) return false;
+    const half = this.ctx.measureText(text).width / 2;
+    return cx + half >= z.x0 && cx - half <= z.x1 && y >= z.y0 && y <= z.y1;
+  }
+
+  // A faint sector grid, fixed to the world so it scrolls with the map.
+  // It fills the dark gaps between worlds at very low alpha.
+  drawSectorGrid(ctx, cam) {
+    const step = 200;
+    const { width, height } = this.view;
+    ctx.strokeStyle = 'rgba(120, 160, 220, 0.05)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = Math.floor(cam.x / step) * step; x <= cam.x + width; x += step) {
+      ctx.moveTo(x - cam.x, 0);
+      ctx.lineTo(x - cam.x, height);
+    }
+    for (let y = Math.floor(cam.y / step) * step; y <= cam.y + height; y += step) {
+      ctx.moveTo(0, y - cam.y);
+      ctx.lineTo(width, y - cam.y);
+    }
+    ctx.stroke();
+  }
+
   draw(game, time) {
     const ctx = this.ctx;
     const { width, height } = this.view;
     const cam = this.camera;
+    this.bannerZone = this.measureBannerZone();
 
     // Deep space.
     const bg = ctx.createLinearGradient(0, 0, 0, height);
@@ -78,7 +126,7 @@ export class Renderer {
       const sy = n.y - cam.y;
       if (sx < -n.r || sx > width + n.r || sy < -n.r || sy > height + n.r) continue;
       const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, n.r);
-      g.addColorStop(0, `rgba(${n.color}, 0.16)`);
+      g.addColorStop(0, `rgba(${n.color}, 0.26)`);
       g.addColorStop(1, `rgba(${n.color}, 0)`);
       ctx.fillStyle = g;
       ctx.fillRect(sx - n.r, sy - n.r, n.r * 2, n.r * 2);
@@ -96,6 +144,7 @@ export class Renderer {
       ctx.fill();
     }
 
+    this.drawSectorGrid(ctx, cam);
     this.drawHomeStar(ctx, game, cam);
     for (const planet of game.map.planets) this.drawPlanet(ctx, game, planet, cam, time);
     this.drawRoute(ctx, game, cam);
@@ -108,6 +157,7 @@ export class Renderer {
     const home = game.map.home;
     const sx = home.x - cam.x;
     const sy = home.y - cam.y;
+    if (sx < -200 || sx > this.view.width + 200 || sy < -200 || sy > this.view.height + 200) return;
     const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, home.radius * 3.2);
     glow.addColorStop(0, 'rgba(255, 190, 90, 0.55)');
     glow.addColorStop(0.4, 'rgba(255, 140, 60, 0.18)');
@@ -125,10 +175,10 @@ export class Renderer {
     ctx.fillStyle = 'rgba(255, 240, 200, 0.95)';
     ctx.font = '600 13px ui-monospace, Menlo, Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('HEARTH STAR', sx, sy + home.radius + 20);
+    ctx.fillText('HEARTH STAR', this.clampLabelX('HEARTH STAR', sx), sy + home.radius + 20);
     ctx.fillStyle = 'rgba(255, 220, 160, 0.7)';
     ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillText('refuel zone', sx, sy + home.radius + 36);
+    ctx.fillText('refuel zone', this.clampLabelX('refuel zone', sx), sy + home.radius + 36);
   }
 
   drawPlanet(ctx, game, planet, cam, time) {
@@ -224,23 +274,40 @@ export class Renderer {
       ctx.fill();
     }
 
-    // Name, and what a scan found, once it is known.
-    ctx.textAlign = 'center';
-    ctx.fillStyle = planet.scanned ? 'rgba(140, 230, 170, 0.95)' : 'rgba(235, 242, 255, 0.92)';
-    ctx.font = '600 13px ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillText(planet.name.toUpperCase(), sx, sy + r + 18);
-    ctx.fillStyle = 'rgba(180, 200, 230, 0.75)';
-    ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
-    const sub = planet.scanned
-      ? `surveyed · ${planet.find.name}`
-      : `${KINDS[planet.kind].label} · ${Math.round(distanceToHome(planet))}u out`;
-    ctx.fillText(sub, sx, sy + r + 34);
+    // Name, and what a scan found, once it is known. Labels only draw
+    // while the body is at least partly on screen, and the label centre
+    // is clamped inside the view, so no name is ever cut at an edge.
+    // While a scan runs on this world the labels drop a little, so the
+    // scan ring never crosses them.
+    const bodyOnScreen = sx + r > 0 && sx - r < this.view.width && sy + r > 0 && sy - r < this.view.height;
+    const scanShift = game.scan && game.scan.planet === planet ? 20 : 0;
+    if (bodyOnScreen) {
+      const nameText = planet.name.toUpperCase();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = planet.scanned ? 'rgba(140, 230, 170, 0.95)' : 'rgba(235, 242, 255, 0.92)';
+      ctx.font = '600 13px ui-monospace, Menlo, Consolas, monospace';
+      ctx.fillText(nameText, this.clampLabelX(nameText, sx), sy + r + 18 + scanShift);
+      ctx.fillStyle = 'rgba(180, 200, 230, 0.75)';
+      ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
+      const sub = planet.scanned
+        ? `surveyed · ${planet.find.name}`
+        : `${KINDS[planet.kind].label} · ${Math.round(distanceToHome(planet))}u out`;
+      ctx.fillText(sub, this.clampLabelX(sub, sx), sy + r + 34 + scanShift);
+    }
 
     // A small marker on the far, rare worlds so the eye is drawn outward.
-    if (!planet.scanned && planet.rarity === 'rare') {
+    // While a scan runs on this world the marker stays off, so it never
+    // crowds the scan ring or its percent text. It also stays off while
+    // it would sit under the discovery banner.
+    if (!planet.scanned && planet.rarity === 'rare' && bodyOnScreen
+      && !(game.scan && game.scan.planet === planet)) {
       ctx.fillStyle = `rgba(255, 210, 127, ${0.65 + 0.3 * Math.sin(time * 3)})`;
       ctx.font = '13px ui-monospace, Menlo, Consolas, monospace';
-      ctx.fillText('◆ rare signal', sx, sy - r - 12);
+      const rareText = '◆ rare signal';
+      const rx = this.clampLabelX(rareText, sx);
+      if (!this.labelUnderBanner(rareText, rx, sy - r - 12)) {
+        ctx.fillText(rareText, rx, sy - r - 12);
+      }
     }
   }
 
@@ -256,6 +323,9 @@ export class Renderer {
     ctx.lineTo(target.x - cam.x, target.y - cam.y);
     ctx.stroke();
     ctx.setLineDash([]);
+    // No mid route label for the world being scanned: its ring and percent
+    // text already sit there, and a fuel figure on top would crowd them.
+    if (game.scan && game.scan.planet === target) return;
     const mx = (ship.x + target.x) / 2 - cam.x;
     const my = (ship.y + target.y) / 2 - cam.y;
     ctx.fillStyle = 'rgba(127, 231, 255, 0.9)';
@@ -337,7 +407,7 @@ export class Renderer {
     const scan = game.scan;
     const sx = scan.planet.x - cam.x;
     const sy = scan.planet.y - cam.y;
-    const r = scan.planet.radius + 26 + Math.sin(time * 4) * 3;
+    const r = scan.planet.radius + 20 + Math.sin(time * 4) * 2;
     ctx.strokeStyle = 'rgba(127, 231, 255, 0.9)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -351,6 +421,9 @@ export class Renderer {
     ctx.fillStyle = 'rgba(127, 231, 255, 0.95)';
     ctx.font = '600 12px ui-monospace, Menlo, Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`SCANNING ${Math.round(scan.progress * 100)}%`, sx, sy - r - 10);
+    // Percent text sits well above the ring, clear of the rare signal
+    // marker and the planet labels below.
+    const scanText = `SCANNING ${Math.round(scan.progress * 100)}%`;
+    ctx.fillText(scanText, this.clampLabelX(scanText, sx), sy - r - 28);
   }
 }
