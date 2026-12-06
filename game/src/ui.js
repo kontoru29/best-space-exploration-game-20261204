@@ -15,16 +15,20 @@ function formatTime(seconds) {
 }
 
 export class Hud {
-  constructor(game, onScan, onRestart) {
+  constructor(game, onScan, onRestart, onChoice) {
     this.game = game;
     this.onScan = onScan;
     this.onRestart = onRestart;
+    this.onChoice = onChoice;
     this.lastLogSeq = -1;
     this.lastSelectedId = null;
+    this.lastChoice = null; // the anomaly choice the panel last showed
     $('scan-button').addEventListener('click', () => onScan());
     $('restart-button').addEventListener('click', () => onRestart());
     $('title-begin').addEventListener('click', () => onScan('begin'));
     $('end-restart').addEventListener('click', () => onRestart());
+    $('study-button').addEventListener('click', () => onChoice(true));
+    $('log-button').addEventListener('click', () => onChoice(false));
   }
 
   update() {
@@ -67,16 +71,18 @@ export class Hud {
     }
 
     // Planet card: the selected world, its find status and the scan button.
+    // While an anomaly waits for a decision the card steps aside, so the
+    // choice panel, the log and the manual all fit in the side column.
     const card = $('planet-card');
     const planet = g.selected;
-    if (planet && planet.id !== this.lastSelectedId) {
-      this.lastSelectedId = planet.id;
-    } else if (!planet) {
-      this.lastSelectedId = null;
-    }
-    if (!planet) {
+    if (g.anomalyChoice) {
       card.classList.add('hidden');
+      this.lastSelectedId = planet ? planet.id : null;
+    } else if (!planet) {
+      card.classList.add('hidden');
+      this.lastSelectedId = null;
     } else {
+      if (planet.id !== this.lastSelectedId) this.lastSelectedId = planet.id;
       card.classList.remove('hidden');
       $('planet-name').textContent = planet.name.toUpperCase();
       $('planet-kind').textContent = planet.kind === 'station'
@@ -84,11 +90,35 @@ export class Hud {
         : `${planet.kind[0].toUpperCase()}${planet.kind.slice(1)} world`;
       $('planet-find').textContent = planet.scanned
         ? `Surveyed: ${planet.find.name} (+${planet.find.data} data)`
-        : planet.rarity === 'rare' ? 'Strong signal — something rare is here' : 'Unscanned — signal unknown';
+        : planet.kind === 'anomaly'
+          ? 'Anomaly — scanning it ends with a choice: study or log'
+          : planet.rarity === 'rare' ? 'Strong signal — something rare is here' : 'Unscanned — signal unknown';
       $('planet-cost').textContent = `Route ≈ ${routeFuelCost(g.ship.x, g.ship.y, planet.x, planet.y)} fuel`;
       const btn = $('scan-button');
       btn.disabled = planet.scanned || g.state !== 'playing';
       btn.textContent = planet.scanned ? 'SURVEYED ✓' : 'SCAN [E]';
+    }
+
+    // Anomaly decision panel: shown while a scanned anomaly waits for
+    // the pilot to choose study or log. The text is filled when the
+    // choice opens, so the panel always names the world in front of
+    // the pilot and the exact cost of the deep look.
+    const panel = $('choice-panel');
+    const choice = g.anomalyChoice;
+    if (!choice) {
+      panel.classList.add('hidden');
+      this.lastChoice = null;
+    } else {
+      panel.classList.remove('hidden');
+      if (this.lastChoice !== choice) {
+        this.lastChoice = choice;
+        $('choice-title').textContent = `${choice.planet.name} — ${choice.find.name}`;
+        $('choice-detail').textContent =
+          `Study it: +${SURVEY.studyBonusData} data for ${SURVEY.studyFuelCost} fuel and ${SURVEY.studyTimeCost} seconds. ` +
+          `Log it: no extra cost.`;
+        $('study-button').textContent = 'STUDY IT [1]';
+        $('log-button').textContent = 'LOG IT [2]';
+      }
     }
 
     // Banner: the moment a discovery lands.

@@ -199,6 +199,19 @@ export class Renderer {
       ctx.setLineDash([]);
     }
 
+    // Decision ring on a scanned anomaly that waits for the pilot to
+    // choose: study it or log it. It pulses so the choice reads on the
+    // map itself, not only in the side panel.
+    if (game.anomalyChoice && game.anomalyChoice.planet === planet) {
+      ctx.strokeStyle = `rgba(216, 168, 255, ${0.55 + 0.35 * Math.sin(time * 3)})`;
+      ctx.lineWidth = 2;
+      ctx.setLineDash([3, 6]);
+      ctx.beginPath();
+      ctx.arc(sx, sy, r + 18 + Math.sin(time * 3) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
     // Body with a light side and a dark side, so it reads as a sphere.
     const g = ctx.createRadialGradient(sx - r * 0.35, sy - r * 0.4, r * 0.1, sx, sy, r);
     g.addColorStop(0, kind.light);
@@ -328,11 +341,15 @@ export class Renderer {
     if (game.scan && game.scan.planet === target) return;
     const mx = (ship.x + target.x) / 2 - cam.x;
     const my = (ship.y + target.y) / 2 - cam.y;
+    // Same cost the planet card shows, so the two never disagree. The
+    // label stays off when it would sit under the discovery banner: a
+    // fuel figure hidden behind the banner reads as a missing one.
+    const costText = `~${routeFuelCost(ship.x, ship.y, target.x, target.y)} fuel`;
     ctx.fillStyle = 'rgba(127, 231, 255, 0.9)';
     ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
     ctx.textAlign = 'center';
-    // Same cost the planet card shows, so the two never disagree.
-    ctx.fillText(`~${routeFuelCost(ship.x, ship.y, target.x, target.y)} fuel`, mx, my - 8);
+    if (this.labelUnderBanner(costText, mx, my - 8)) return;
+    ctx.fillText(costText, mx, my - 8);
   }
 
   drawParticles(ctx, game, cam) {

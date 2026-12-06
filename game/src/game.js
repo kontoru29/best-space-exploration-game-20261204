@@ -19,12 +19,21 @@ export const SURVEY = {
   scanFuel: 3,
   refuelPerSecond: 14,
   refuelRadius: 170,
+  // The anomaly choice: studying a scanned anomaly banks bonus data,
+  // but the deep look costs fuel and survey time, so it is a real
+  // tradeoff against flying on to the next world.
+  studyBonusData: 6,
+  studyFuelCost: 10,
+  studyTimeCost: 10,
 };
 
 export class VoidrunnerGame {
   constructor() {
     this.map = buildStarMap(SURVEY.seed);
-    this.ship = new SurveyShip(HOME.x + 120, HOME.y + 40);
+    // The ship starts just below the home star, so the title backdrop
+    // keeps every world fully inside the frame or fully out of it: Nadir
+    // and Kestrel sit clear above the frame, none half cut at the top.
+    this.ship = new SurveyShip(HOME.x + 120, HOME.y + 90);
     this.state = 'title'; // title | playing | won | lost
     this.timeLeft = SURVEY.windowSeconds;
     this.elapsed = 0;
@@ -37,6 +46,9 @@ export class VoidrunnerGame {
     this.selected = null; // planet the pilot has plotted a course to
     this.course = null; // autopilot target planet
     this.scan = null; // { planet, progress } while a scan runs
+    this.anomalyChoice = null; // { planet, find } while the pilot decides
+    // what to do with a scanned anomaly: study it or log it and move on.
+    // The survey clock holds while the choice is open.
     this.banner = null; // { title, detail, tone, until }
     this.particles = [];
     this.loseReason = '';
@@ -75,6 +87,7 @@ export class VoidrunnerGame {
 
   /** Plot a course to a world and let the autopilot fly it. */
   setCourse(planet) {
+    if (this.anomalyChoice) return; // decide first, then fly on
     this.selected = planet;
     this.course = planet;
     const cost = routeFuelCost(this.ship.x, this.ship.y, planet.x, planet.y);
@@ -88,7 +101,7 @@ export class VoidrunnerGame {
 
   /** Start a scan when a world is in range, or say why it cannot start. */
   tryScan() {
-    if (this.state !== 'playing' || this.scan) return;
+    if (this.state !== 'playing' || this.scan || this.anomalyChoice) return;
     const planet = nearestScannable(this.map, this.ship.x, this.ship.y);
     if (!planet) {
       this.showBanner('NO WORLD IN RANGE', 'Fly closer to a world to scan it.', 'warn');
@@ -126,6 +139,21 @@ export class VoidrunnerGame {
       this.addLog(`Salvaged fuel cache at ${planet.name}: +${salvage} fuel.`);
     }
     const detail = `${planet.name} — ${find.name} · +${find.data} data${salvage ? ` · fuel cache +${salvage} fuel` : ''}`;
+    // Banking the goal ends the survey at once, choice or not.
+    if (this.data >= SURVEY.dataGoal) {
+      this.win();
+      return;
+    }
+    // An anomaly ends its scan with a decision, not a plain banner: the
+    // pilot studies it for bonus data at a cost in fuel and survey time,
+    // or logs it and moves on. The clock holds until the choice is made.
+    if (planet.kind === 'anomaly') {
+      this.anomalyChoice = { planet, find };
+      this.paused = true;
+      this.showBanner('ANOMALY FOUND', `${detail} · study it or log it`, 'rare');
+      rareSound();
+      return;
+    }
     if (planet.rarity === 'rare') {
       this.showBanner('RARE DISCOVERY', detail, 'rare');
       rareSound();
@@ -133,7 +161,37 @@ export class VoidrunnerGame {
       this.showBanner('SCAN COMPLETE', detail, 'good');
       discoverySound();
     }
+  }
+
+  /** Resolve the anomaly choice: study it, or log it and move on. */
+  resolveAnomalyChoice(study) {
+    const choice = this.anomalyChoice;
+    if (!choice) return;
+    this.anomalyChoice = null;
+    const { planet, find } = choice;
+    if (study) {
+      // The deep look banks bonus data, but it burns fuel and survey
+      // time: the pilot pays for the extra data out of both budgets.
+      this.data += SURVEY.studyBonusData;
+      this.ship.fuel = Math.max(0, this.ship.fuel - SURVEY.studyFuelCost);
+      this.timeLeft = Math.max(0, this.timeLeft - SURVEY.studyTimeCost);
+      this.elapsed += SURVEY.studyTimeCost;
+      this.addLog(`Studied the anomaly at ${planet.name}: +${SURVEY.studyBonusData} data, ${SURVEY.studyFuelCost} fuel and ${SURVEY.studyTimeCost}s spent.`);
+      this.showBanner('ANOMALY STUDIED', `${planet.name} — ${find.name} · +${SURVEY.studyBonusData} bonus data`, 'rare');
+      rareSound();
+    } else {
+      this.addLog(`Logged the anomaly at ${planet.name} and moved on.`);
+      this.showBanner('ANOMALY LOGGED', `${planet.name} — ${find.name} · logged, no extra cost`, 'info');
+      discoverySound();
+    }
+    // A demo frame stays frozen: only live play unpauses after a choice.
+    if (!this.demo) this.paused = false;
     if (this.data >= SURVEY.dataGoal) this.win();
+    else if (this.timeLeft <= 0) this.lose('The survey window closed with the data goal unmet.');
+    else if (this.ship.fuel <= 0 && this.ship.speed < 8
+      && Math.hypot(this.ship.x - HOME.x, this.ship.y - HOME.y) > SURVEY.refuelRadius) {
+      this.lose('Out of fuel, adrift between the stars.');
+    }
   }
 
   win() {
@@ -282,8 +340,10 @@ export class VoidrunnerGame {
       this.selected = pell;
       // Parked close by Pell and a touch above it, so the scan ring, the
       // rare worlds around it and the ship all read in one frame, with no
-      // label sitting under the banner.
-      parkShip(pell.x + 85, pell.y - 10);
+      // label sitting under the banner. Parked a little further left than
+      // before, so Osra's ring clears the left edge instead of running
+      // off it, and a touch lower, so Vireo clears the top edge too.
+      parkShip(pell.x + 45, pell.y - 4);
       this.ship.vx = 0;
       this.ship.vy = 0;
       this.ship.angle = Math.atan2(pell.y - this.ship.y, pell.x - this.ship.x);
@@ -297,35 +357,42 @@ export class VoidrunnerGame {
       scanAsDone('Thale', 'T+00:21');
       scanAsDone('Mire', 'T+00:47');
       scanAsDone('Pell', 'T+01:05');
-      // The rare find is a real anomaly world on this map, given the
-      // Xenocrystal vein and surveyed for real, so its label, the log and
-      // the banner all tell the same story. It must be a world the demo
-      // has not already scanned, or the log would show it twice. Its vein
-      // is worth 12 data, keeping the mid-survey total under the 60 goal.
+      // The rare world is a real anomaly on this map, surveyed with the
+      // find the map dealt it, nothing replaced: its label, the log and
+      // the banner all read the same dealt find. It must be a world the
+      // demo has not already scanned, or the log would show it twice.
+      // On this seed that is Vireo, dealt Water ice, 4 data, 30 credits,
+      // keeping the mid-survey total under the 60 goal.
       const preScanned = new Set(['Thale', 'Mire', 'Pell']);
       const rare = this.map.planets.find((p) => p.kind === 'anomaly' && !preScanned.has(p.name))
         || this.map.planets.find((p) => p.rarity === 'rare' && !preScanned.has(p.name))
         || byName('Umbra');
-      rare.find = { name: 'Xenocrystal vein', data: 12, credits: 140 };
       rare.scanned = true;
       this.data += rare.find.data;
       this.credits += rare.find.credits;
       this.log.unshift({
         stamp: 'T+02:41',
-        text: `Scanned ${rare.name}: Xenocrystal vein (+12 data, +140 cr)`,
+        text: `Scanned ${rare.name}: ${rare.find.name} (+${rare.find.data} data, +${rare.find.credits} cr)`,
       });
       const tessell = byName('Tessell');
       this.selected = tessell;
-      // Parked high above the rare world, so Tessell, Thale, Nadir and
-      // Kestrel all read in one frame, Osra stays just out of frame below,
-      // and no label sits under the banner. The ship flies on toward Tessell.
-      parkShip(rare.x - 13, rare.y - 172);
+      // Parked below the rare world, so Vireo, the home star, Osra,
+      // Sable and Rook all read in one frame, Kestrel and Nadir sit
+      // just out of frame above, and Tessell sits just out of frame
+      // right, so no body is clipped at any edge. The ship flies on
+      // toward Tessell, its route line passing clear of Vireo's label.
+      parkShip(rare.x - 69, rare.y + 136);
       const toTessell = Math.atan2(tessell.y - this.ship.y, tessell.x - this.ship.x);
       this.ship.vx = Math.cos(toTessell) * 45;
       this.ship.vy = Math.sin(toTessell) * 45;
       this.ship.angle = toTessell;
       logCourse(tessell, 'T+02:48');
-      this.showBanner('RARE DISCOVERY', `${rare.name} — Xenocrystal vein · +12 data`, 'rare');
+      // The rare world is an anomaly, so its scan ends with the choice
+      // a live scan would open: study it for bonus data at a cost, or
+      // log it and move on. The frame shows the decision as the pilot
+      // sees it, banner, decision ring and side panel together.
+      this.anomalyChoice = { planet: rare, find: rare.find };
+      this.showBanner('ANOMALY FOUND', `${rare.name} — ${rare.find.name} · +${rare.find.data} data · study it or log it`, 'rare');
       this.banner.until = Infinity;
     }
     if (this.log.length > 9) this.log.length = 9;

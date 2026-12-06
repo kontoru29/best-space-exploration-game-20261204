@@ -31,6 +31,10 @@ const hud = new Hud(
     primeAudio();
     game.restart();
   },
+  (study) => {
+    primeAudio();
+    game.resolveAnomalyChoice(study);
+  },
 );
 
 const keys = new Set();
@@ -53,6 +57,8 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'Enter' && game.state === 'title') game.start();
   if (event.code === 'KeyE') game.tryScan();
   if (event.code === 'KeyR') game.restart();
+  if (event.code === 'Digit1') game.resolveAnomalyChoice(true);
+  if (event.code === 'Digit2') game.resolveAnomalyChoice(false);
   if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) {
     event.preventDefault();
   }
