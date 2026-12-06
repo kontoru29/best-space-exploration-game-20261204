@@ -44,32 +44,46 @@
   #stage { display: flex; flex: 1 1 auto; min-height: 0; position: relative; }
   #game { flex: 1 1 auto; min-width: 0; display: block; cursor: crosshair; background: #05070f; }
   #side {
-    flex: 0 0 320px; display: flex; flex-direction: column; gap: 12px;
-    padding: 14px; background: #0a0f22; border-left: 1px solid #24304f; overflow-y: auto;
+    flex: 0 0 320px; display: flex; flex-direction: column; gap: 10px;
+    padding: 12px; background: #0a0f22; border-left: 1px solid #24304f; overflow-y: auto;
   }
-  .panel { border: 1px solid #24304f; border-radius: 8px; background: #0d1428; padding: 12px; }
-  .panel h2 { font-size: 11px; letter-spacing: 2px; color: #7fe7ff; margin-bottom: 10px; font-weight: 600; }
+  .panel { border: 1px solid #24304f; border-radius: 8px; background: #0d1428; padding: 10px 12px; }
+  .panel h2 { font-size: 11px; letter-spacing: 2px; color: #7fe7ff; margin-bottom: 8px; font-weight: 600; }
   #log-list { list-style: none; }
   #log-list li {
-    font-size: 12px; line-height: 1.5; color: #d5deef;
-    padding: 7px 0; border-bottom: 1px solid #1a2440;
+    font-size: 12px; line-height: 1.45; color: #d5deef;
+    padding: 4px 0; border-bottom: 1px solid #1a2440;
   }
   #log-list li:last-child { border-bottom: 0; }
   #log-list .log-stamp { color: #ffd27f; margin-right: 7px; font-size: 11px; }
   #log-list .log-empty { color: #8fa3c8; font-style: italic; }
   #planet-card.hidden { display: none; }
   #planet-name { font-size: 16px; font-weight: 700; letter-spacing: 1px; color: #fff; }
-  #planet-kind { font-size: 11px; color: #8fa3c8; margin: 3px 0 8px; }
+  #planet-kind { font-size: 11px; color: #8fa3c8; margin: 3px 0 6px; }
   #planet-find { font-size: 12px; line-height: 1.5; color: #c8f0d8; }
   #planet-cost { font-size: 11px; color: #8fa3c8; margin-top: 6px; }
+  #choice-panel.hidden { display: none; }
+  #choice-panel { border-color: #b06ae8; box-shadow: 0 0 24px rgba(176, 106, 232, 0.25); }
+  #choice-title { font-size: 14px; font-weight: 700; color: #d8a8ff; }
+  #choice-detail { font-size: 12px; line-height: 1.5; color: #d5deef; margin: 4px 0 8px; }
+  .choice-buttons { display: flex; gap: 6px; margin-top: 6px; }
+  #study-button, #log-button {
+    flex: 1 1 0; padding: 8px 4px; cursor: pointer;
+    font: 700 11px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1px;
+    border-radius: 6px;
+  }
+  #study-button { background: #3a2358; color: #e8d0ff; border: 1px solid #b06ae8; }
+  #study-button:hover { background: #4d2f73; }
+  #log-button { background: transparent; color: #8fa3c8; border: 1px solid #3a4a6e; }
+  #log-button:hover { color: #e8eef8; border-color: #7fe7ff; }
   #scan-button {
-    margin-top: 10px; width: 100%; padding: 9px; cursor: pointer;
+    margin-top: 8px; width: 100%; padding: 9px; cursor: pointer;
     background: #123a4d; color: #7fe7ff; border: 1px solid #2f7f9e; border-radius: 6px;
     font: 700 12px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 2px;
   }
   #scan-button:hover:not(:disabled) { background: #1a4a60; }
   #scan-button:disabled { opacity: 0.45; cursor: default; }
-  .help { font-size: 11px; line-height: 1.8; color: #8fa3c8; overflow-wrap: break-word; }
+  .help { font-size: 11px; line-height: 1.6; color: #8fa3c8; overflow-wrap: break-word; }
   .help b { color: #d5deef; }
   #restart-button {
     padding: 8px; cursor: pointer; background: transparent; color: #8fa3c8;
@@ -156,6 +170,15 @@
         <div id="planet-cost">—</div>
         <button id="scan-button" type="button">SCAN [E]</button>
       </div>
+      <div class="panel hidden" id="choice-panel">
+        <h2>ANOMALY DECISION</h2>
+        <div id="choice-title">—</div>
+        <div id="choice-detail">—</div>
+        <div class="choice-buttons">
+          <button id="study-button" type="button">STUDY IT [1]</button>
+          <button id="log-button" type="button">LOG IT [2]</button>
+        </div>
+      </div>
       <div class="panel">
         <h2>DISCOVERY LOG</h2>
         <ul id="log-list"></ul>
@@ -167,6 +190,8 @@
           <b>W</b> thrust · <b>A D</b> turn · <b>S</b> brake<br>
           <b>E</b> scan a world in range<br>
           Scan the station: fuel cache +25 fuel.<br>
+          Anomaly scan: <b>1</b> Study it (+6 data,<br>
+          10 fuel, 10s) or <b>2</b> Log it, move on.<br>
           <b>R</b> restart the survey<br>
           Fly home to refuel at the star.<br>
           Bank <b>60 data</b> before time ends.
@@ -191,7 +216,7 @@
         fuel, and fly home to refuel when the tank runs low.</p>
         <div class="controls">
           <b>Click a world</b> to plot a course &nbsp;·&nbsp; <b>W A S D</b> to fly by hand<br>
-          <b>E</b> scan &nbsp;·&nbsp; <b>R</b> restart &nbsp;·&nbsp; mouse + keyboard
+          <b>E</b> scan &nbsp;·&nbsp; <b>R</b> restart &nbsp;·&nbsp; <b>1</b> study &nbsp;·&nbsp; <b>2</b> log at an anomaly
         </div>
         <button id="title-begin" class="big-button" type="button">BEGIN SURVEY</button>
       </div>
